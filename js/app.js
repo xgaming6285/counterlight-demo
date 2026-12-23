@@ -52,17 +52,21 @@ if (table) {
   } catch { /* unknown time zone: leave the table as it is */ }
 }
 
-// 3D models: load the WebGL code only when a model comes near the screen
-const viewers = d.querySelectorAll('[data-viewer3d]');
-if (viewers.length && 'IntersectionObserver' in window) {
-  const start = () => {
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      if (!e.isIntersecting) return;
-      io.unobserve(e.target);
-      import('./viewer3d.js').then(m => m.mount(e.target)).catch(() => {});
-    }), { rootMargin: '150px' });
-    viewers.forEach(v => io.observe(v));
-  };
-  const later = () => setTimeout(start, 1500);
-  if (d.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
-}
+// 3D models: nothing 3D is loaded or drawn until the visitor asks for it. Drawing a model keeps a slow
+// phone busy, so the page shows the still picture first and offers a button.
+d.querySelectorAll('[data-viewer3d]').forEach(box => {
+  const btn = d.createElement('button');
+  btn.type = 'button'; btn.className = 'viewer3d__start'; btn.textContent = 'View in 3D';
+  btn.addEventListener('click', async () => {
+    btn.textContent = 'Loading 3D…'; btn.setAttribute('aria-busy', 'true');
+    await new Promise(r => setTimeout(r, 50)); // let the label paint before the graphics work starts
+    try { (await import('./viewer3d.js')).mount(box); } catch { /* handled below */ }
+    const canvas = box.querySelector('canvas');
+    if (!canvas) { btn.textContent = '3D is not available on this device'; btn.removeAttribute('aria-busy'); btn.disabled = true; return; }
+    btn.remove();
+    const hint = d.createElement('span');
+    hint.className = 'viewer3d__hint'; hint.textContent = 'Drag to rotate';
+    box.appendChild(hint); canvas.focus({ preventScroll: true });
+  }, { once: true });
+  box.appendChild(btn);
+});
